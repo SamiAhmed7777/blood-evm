@@ -1,0 +1,199 @@
+namespace blood_evm
+
+@derive(Copy)
+pub enum Error {
+    InvalidQuantity,
+    InvalidAddress,
+    InvalidWord,
+    InvalidBlockHash,
+    InvalidResponse,
+    RpcError,
+    MissingResult,
+    DuplicateField,
+    ResponseTooLarge,
+}
+
+priv fn is_hex(value: str, digits: u64) -> bool {
+    value.len() == digits + 2 && value.starts_with("0x") && std.enc.is_lower_hex(value[2..])
+}
+
+// Canonical JSON-RPC unsigned 256-bit quantity with no floating point or truncation.
+pub fn quantity(value: str) -> std.bigint.BigInt fails { Error, std.Malformed } {
+    if value.len() < 3 || value.len() > 66 || !value.starts_with("0x") {
+        fail .InvalidQuantity
+    }
+    let digits = value[2..]
+    if !std.enc.is_lower_hex(digits) || (digits.len() > 1 && digits.byte(0) == 48) {
+        fail .InvalidQuantity
+    }
+    std.bigint.BigInt.parse_radix(digits, 16)?
+}
+
+// Exact decimal integer, not a display balance with an assumed token precision.
+pub fn decode_uint256_word(value: str) -> std.bigint.BigInt fails { Error, std.Malformed } {
+    if !is_hex(value, 64) { fail .InvalidWord }
+    std.bigint.BigInt.parse_radix(value[2..], 16)?
+}
+
+pub fn address_valid(address: str) -> bool {
+    // Canonical lowercase input only: no EIP-55 checksum claim.
+    is_hex(address, 40)
+}
+
+pub fn balance_of_calldata(owner: str) -> str fails { Error } {
+    if !address_valid(owner) { fail .InvalidAddress }
+    "0x70a08231000000000000000000000000${owner[2..]}"
+}
+
+priv fn checked_anchor(anchor: str) -> str fails { Error } {
+    if !is_hex(anchor, 64) { fail .InvalidBlockHash }
+    "{\"blockHash\":\"$anchor\",\"requireCanonical\":true}"
+}
+
+// Read-only requests are pinned to block hash; never fall back to latest.
+pub fn token_balance_request(id: u64, contract: str, owner: str, anchor: str) -> str fails { Error } {
+    if !address_valid(contract) { fail .InvalidAddress }
+    let data = balance_of_calldata(owner)?
+    let block = checked_anchor(anchor)?
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":\"eth_call\",\"params\":[{\"to\":\"$contract\",\"data\":\"$data\"},$block]}"
+}
+
+pub fn native_balance_request(id: u64, owner: str, anchor: str) -> str fails { Error } {
+    if !address_valid(owner) { fail .InvalidAddress }
+    let block = checked_anchor(anchor)?
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":\"eth_getBalance\",\"params\":[\"$owner\",$block]}"
+}
+
+pub fn contract_code_request(id: u64, contract: str, anchor: str) -> str fails { Error } {
+    if !address_valid(contract) { fail .InvalidAddress }
+    let block = checked_anchor(anchor)?
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":\"eth_getCode\",\"params\":[\"$contract\",$block]}"
+}
+
+// Validate entire JSON document and envelope. Duplicated security-relevant
+// fields, error responses and mismatched IDs are rejected before ABI decoding.
+pub fn rpc_result(body: str, expected_id: u64) -> str fails { Error, std.json.Bad } {
+    if body.len() > 65536 { fail .ResponseTooLarge }
+    let v = std.json.Value.parse(body)?
+    if !v.is_object() { fail .InvalidResponse }
+    let c = std.json.Cursor.new(std.bytes.of_str(body))
+    let version = false
+    let id = false
+    let result: Option<str> = .None
+    while c.next_field()? is .Some(f) {
+        let key = f.key_str()?
+        match key {
+            "jsonrpc" => {
+                if version { fail .DuplicateField }
+                if f.value.as_str()? != "2.0" { fail .InvalidResponse }
+                version = true
+            },
+            "id" => {
+                if id { fail .DuplicateField }
+                if f.value.as_u64()? != expected_id { fail .InvalidResponse }
+                id = true
+            },
+            "result" => {
+                if result.is_some() { fail .DuplicateField }
+                result = .Some(f.value.as_str()?)
+            },
+            "error" => { fail .RpcError },
+            _ => {},
+        }
+    }
+    if !version || !id { fail .InvalidResponse }
+    let .Some(text) = move result else { fail .MissingResult }
+    move text
+}
+
+pub fn rpc_token_balance(body: str, expected_id: u64) -> std.bigint.BigInt fails { Error, std.json.Bad, std.Malformed } {
+    decode_uint256_word(rpc_result(body, expected_id)?)?
+}
+
+pub fn rpc_native_balance(body: str, expected_id: u64) -> std.bigint.BigInt fails { Error, std.json.Bad, std.Malformed } {
+    quantity(rpc_result(body, expected_id)?)?
+}
+
+// Only decodes the ERC-1271 ABI response; this does not verify a signature.
+pub fn erc1271_valid_return(value: str) -> bool fails { Error } {
+    if !is_hex(value, 64) { fail .InvalidWord }
+    value == "0x1626ba7e00000000000000000000000000000000000000000000000000000000"
+}
+
+priv const OWNER: str = "0x1111111111111111111111111111111111111111"
+priv const CONTRACT: str = "0x2222222222222222222222222222222222222222"
+priv const ANCHOR: str = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+test "uint256 max exact decimal" {
+    let n = decode_uint256_word("0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")?
+    assert n.to_str() == "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+    assert quantity("0x0")?.to_str() == "0"
+    assert quantity("0x10000000000000000")?.to_str() == "18446744073709551616"
+}
+test "canonical quantities and ABI words" {
+    for bad in ["0x", "0x00", "0x01", "0xA", "0X1", "-0x1", "0xg", "0x10000000000000000000000000000000000000000000000000000000000000000"] {
+        let r: Option<std.bigint.BigInt> = try quantity(bad)
+        assert r.is_none()
+    }
+    let r: Option<std.bigint.BigInt> = try decode_uint256_word("0x01")
+    assert r.is_none()
+}
+test "balanceOf exact calldata" {
+    assert balance_of_calldata(OWNER)? == "0x70a082310000000000000000000000001111111111111111111111111111111111111111"
+    assert (try balance_of_calldata("0xAA")).is_err()
+}
+test "anchored read-only JSON requests" {
+    let body = token_balance_request(17, CONTRACT, OWNER, ANCHOR)?
+    let v = std.json.Value.parse(body)?
+    let c = std.json.Cursor.new(std.bytes.of_str(body))
+    assert c.field("method")?.as_str()? == "eth_call"
+    assert c.field("id")?.as_u64()? == 17
+    let p = c.field("params")?
+    assert p.index(0)?.field("to")?.as_str()? == CONTRACT
+    assert p.index(1)?.field("blockHash")?.as_str()? == ANCHOR
+    assert p.index(1)?.field("requireCanonical")?.as_bool()?
+    assert v.is_object()
+    assert (try token_balance_request(17, CONTRACT, OWNER, "latest")).is_err()
+}
+test "native balance and code also pinned" {
+    let native = native_balance_request(8, OWNER, ANCHOR)?
+    let code = contract_code_request(9, CONTRACT, ANCHOR)?
+    let a = std.json.Cursor.new(std.bytes.of_str(native))
+    let b = std.json.Cursor.new(std.bytes.of_str(code))
+    assert a.field("method")?.as_str()? == "eth_getBalance"
+    assert b.field("method")?.as_str()? == "eth_getCode"
+    assert a.field("params")?.index(1)?.field("blockHash")?.as_str()? == ANCHOR
+    assert b.field("params")?.index(1)?.field("requireCanonical")?.as_bool()?
+}
+test "native response exact amount" {
+    assert rpc_native_balance("{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":\"0x10000000000000000\"}", 3)?.to_str() == "18446744073709551616"
+}
+test "invalid RPC envelopes fail" {
+    for body in [
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x3\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"error\":null,\"result\":\"0x3\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"id\":3,\"result\":\"0x3\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":\"0x3\",\"result\":\"0x4\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":true,\"result\":\"0x3\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":\"0x3\"} junk"
+    ] {
+        let r: Option<str> = try rpc_result(body, 3)
+        assert r.is_none()
+    }
+}
+test "ERC1271 canonical ABI return" {
+    assert erc1271_valid_return("0x1626ba7e00000000000000000000000000000000000000000000000000000000")?
+    assert !erc1271_valid_return("0x1626ba7e00000000000000000000000000000000000000000000000000000001")?
+    assert (try erc1271_valid_return("0x1626ba7e")).is_err()
+}
+
+test "token response preserves full ABI amount" {
+    let body = "{\"jsonrpc\":\"2.0\",\"id\":17,\"result\":\"0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+    assert rpc_token_balance(body, 17)?.to_str() == "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+}
+
+test "duplicate escaped id rejected" {
+    let body = "{\"jsonrpc\":\"2.0\",\"id\":3,\"\\u0069d\":3,\"result\":\"0x4\"}"
+    let r: Option<str> = try rpc_result(body, 3)
+    assert r.is_none()
+}

@@ -50,3 +50,9 @@ and full genesis hash), shared identity normalization, and a loopback-only
 RPC dialect probe. Candidate profiles are not enabled wallets. Native ETH
 balance requests use anchored read-only eth_getBalance; contract interactions
 remain read-only references. More EVM networks will be reviewed individually.
+
+## Native Blood read-only ABI and RPC
+
+Install Blood 0.0.27, then run `blood check`, `blood lint`, and `blood test --engine vm` in this repository. The native `blood_evm` package exports exact unsigned 256-bit quantity and ABI word decoding via `std.bigint`, lowercase address validation, ERC-20 `balanceOf` calldata, canonical block-hash-anchored read-only requests, strict JSON-RPC response ID/error/duplicate validation, and ERC-1271 return decoding. The caller supplies the transport, chain identity and trusted block anchor. No floating point conversion, signing, sending, or fallback to `latest`. Verify the provider supports EIP-1898; the native library does not connect to a provider.
+
+See [BLOOD-TEST-RESULTS.txt](BLOOD-TEST-RESULTS.txt) and examples in `lib.blood`. Native executable testing requires Clang; no live Ethereum, contract deployment or real assets were used.
