@@ -44,3 +44,9 @@ Run from this standalone repo root with sibling SDK:
 - [blood-crypto-sdk](https://github.com/SamiAhmed7777/blood-crypto-sdk)
 - [blood-explorer](https://github.com/SamiAhmed7777/blood-explorer)
 - [blood-wallet](https://github.com/SamiAhmed7777/blood-wallet)
+
+The SDK now includes an Ethereum mainnet candidate fingerprint (chain ID 1
+and full genesis hash), shared identity normalization, and a loopback-only
+RPC dialect probe. Candidate profiles are not enabled wallets. Native ETH
+balance requests use anchored read-only eth_getBalance; contract interactions
+remain read-only references. More EVM networks will be reviewed individually.

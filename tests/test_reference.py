@@ -58,3 +58,15 @@ class EVMTests(unittest.TestCase):
         self.assertTrue(erc1271_valid_return("0x1626ba7e"+"0"*56))
         self.assertFalse(erc1271_valid_return("0x"+"f"*64))
         with self.assertRaises(ExplorerError): erc1271_valid_return("0x1626ba7e")
+
+class SharedTests(unittest.TestCase):
+    def test_shared_identity(self):
+        from blood_evm.reference import shared_evidence
+        from blood_crypto_sdk.core import classify,RegistryEntry
+        e=shared_evidence("0x1",G,"main")
+        self.assertEqual(classify(e,[RegistryEntry("ETH",e)]).label,"ETH")
+    def test_native_balance_anchored(self):
+        from blood_evm.reference import native_balance_request
+        r=native_balance_request(A,H)
+        self.assertEqual(r["method"],"eth_getBalance")
+        self.assertEqual(r["params"][1],{"blockHash":H,"requireCanonical":True})

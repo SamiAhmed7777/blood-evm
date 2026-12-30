@@ -14,8 +14,10 @@ test_quantity (test_reference.EVMTests.test_quantity) ... ok
 test_reject_invalid_quantities (test_reference.EVMTests.test_reject_invalid_quantities) ... ok
 test_rpc_error_not_zero (test_reference.EVMTests.test_rpc_error_not_zero) ... ok
 test_zero_is_valid_response (test_reference.EVMTests.test_zero_is_valid_response) ... ok
+test_native_balance_anchored (test_reference.SharedTests.test_native_balance_anchored) ... ok
+test_shared_identity (test_reference.SharedTests.test_shared_identity) ... ok
 
 ----------------------------------------------------------------------
-Ran 16 tests in 0.003s
+Ran 18 tests in 0.001s
 
 OK

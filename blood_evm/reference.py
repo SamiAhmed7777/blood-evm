@@ -71,3 +71,15 @@ def erc1271_valid_return(result):
     if not isinstance(result, str) or not re.fullmatch(r"0x[0-9a-f]{64}", result):
         raise ExplorerError(503, "invalid ERC-1271 ABI return")
     return result == "0x1626ba7e" + "0"*56
+
+def shared_evidence(chain_id,genesis,network="unknown"):
+    """Normalize actual RPC hex into shared SDK evidence; a verified registry names it."""
+    from blood_crypto_sdk.core import Evidence,valid_evidence
+    e=Evidence(block_hash(genesis)[2:],network,"evm-rpc",chain_id=quantity(chain_id))
+    if not valid_evidence(e):
+        raise ExplorerError(400,"invalid EVM identity")
+    return e
+
+def native_balance_request(owner,anchor):
+    return {"jsonrpc":"2.0","id":3,"method":"eth_getBalance",
+            "params":[address(owner),block_selector(anchor)]}
