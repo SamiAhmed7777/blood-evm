@@ -1,0 +1,21 @@
+test_abi_uint256 (test_reference.EVMTests.test_abi_uint256) ... ok
+test_address_bounds (test_reference.EVMTests.test_address_bounds) ... ok
+test_ambiguous_profile (test_reference.EVMTests.test_ambiguous_profile) ... ok
+test_anchored_call (test_reference.EVMTests.test_anchored_call) ... ok
+test_chainid_alone_insufficient (test_reference.EVMTests.test_chainid_alone_insufficient) ... ok
+test_code_query_read_only (test_reference.EVMTests.test_code_query_read_only) ... ok
+test_discover_no_manual_network_selection (test_reference.EVMTests.test_discover_no_manual_network_selection) ... ok
+test_erc1271_return_decode (test_reference.EVMTests.test_erc1271_return_decode) ... ok
+test_erc20_calldata (test_reference.EVMTests.test_erc20_calldata) ... ok
+test_genesis_alone_insufficient (test_reference.EVMTests.test_genesis_alone_insufficient) ... ok
+test_malformed_abi (test_reference.EVMTests.test_malformed_abi) ... ok
+test_malformed_anchor (test_reference.EVMTests.test_malformed_anchor) ... ok
+test_quantity (test_reference.EVMTests.test_quantity) ... ok
+test_reject_invalid_quantities (test_reference.EVMTests.test_reject_invalid_quantities) ... ok
+test_rpc_error_not_zero (test_reference.EVMTests.test_rpc_error_not_zero) ... ok
+test_zero_is_valid_response (test_reference.EVMTests.test_zero_is_valid_response) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.003s
+
+OK
